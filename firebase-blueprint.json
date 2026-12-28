@@ -1,0 +1,350 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile isolating PII such as email.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Private user email from Google Sign-In."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["displayName", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Live quiz room keyed by a 6-character uppercase room code.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$",
+          "description": "Unique 6-character room join code."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display title of the quiz session."
+        },
+        "hostId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the room host."
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the host."
+        },
+        "defaultTimerSec": {
+          "type": "integer",
+          "description": "Default countdown duration in seconds (5 to 120)."
+        },
+        "displayMode": {
+          "type": "string",
+          "enum": ["both", "projector"],
+          "description": "Controls whether questions and options appear on student devices (both) or only on the host projector (projector)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["lobby", "question_active", "question_reveal", "finished"],
+          "description": "Authoritative phase of the quiz room."
+        },
+        "questionCount": {
+          "type": "integer",
+          "description": "Total number of questions in the room deck (0 to 100)."
+        },
+        "currentQuestionIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the current question, or -1 in lobby."
+        },
+        "currentQuestionId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Document ID of the currently active or revealed question."
+        },
+        "currentQuestionTimerSec": {
+          "type": "integer",
+          "description": "Active question countdown duration in seconds (5 to 120)."
+        },
+        "questionStartedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the active question was launched."
+        },
+        "revealedCorrectIndices": {
+          "type": "array",
+          "description": "Correct option indices populated only during reveal."
+        },
+        "revealedQuestionId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Document ID of the question currently revealed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "code",
+        "title",
+        "hostId",
+        "hostName",
+        "defaultTimerSec",
+        "status",
+        "questionCount",
+        "currentQuestionIndex",
+        "currentQuestionId",
+        "currentQuestionTimerSec",
+        "revealedCorrectIndices",
+        "revealedQuestionId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Public question prompt and options without answer keys.",
+      "type": "object",
+      "properties": {
+        "orderIndex": {
+          "type": "integer",
+          "description": "Sort index within the quiz deck (0 to 99)."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["true_false", "mcq", "multiple"],
+          "description": "Question format."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Question text."
+        },
+        "options": {
+          "type": "array",
+          "description": "Bounded array of 2 to 6 answer choice strings."
+        },
+        "timeLimitSec": {
+          "type": "integer",
+          "description": "Question timer in seconds (5 to 120)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["orderIndex", "type", "prompt", "options", "timeLimitSec", "createdAt", "updatedAt"]
+    },
+    "QuestionKey": {
+      "title": "QuestionKey",
+      "description": "Host-only private answer key for a question.",
+      "type": "object",
+      "properties": {
+        "correctIndices": {
+          "type": "array",
+          "description": "Bounded array of 1 to 6 integer option indices."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["correctIndices", "createdAt", "updatedAt"]
+    },
+    "Player": {
+      "title": "Player",
+      "description": "Contestant participation, scoring, and anti-cheat status record within a room.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the contestant."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Public contestant name shown on leaderboards."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Cumulative score (0 to 1000000)."
+        },
+        "correctCount": {
+          "type": "integer",
+          "description": "Total correct answers (0 to 100)."
+        },
+        "totalResponseMs": {
+          "type": "integer",
+          "description": "Cumulative response time in milliseconds for correct answers."
+        },
+        "answeredCount": {
+          "type": "integer",
+          "description": "Total questions answered (0 to 100)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "warned", "forfeited"],
+          "description": "Anti-cheat integrity status."
+        },
+        "violations": {
+          "type": "integer",
+          "description": "Recorded anti-cheat violation count (0 to 2)."
+        },
+        "lastViolationReason": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Plain-language reason for the most recent violation."
+        },
+        "lastViolationAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent violation."
+        },
+        "lastQuestionPoints": {
+          "type": "integer",
+          "description": "Points awarded on the most recently revealed question."
+        },
+        "lastQuestionCorrect": {
+          "type": "boolean",
+          "description": "Whether the player answered the latest revealed question correctly."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server join timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "score",
+        "correctCount",
+        "totalResponseMs",
+        "answeredCount",
+        "status",
+        "violations",
+        "lastViolationReason",
+        "lastQuestionPoints",
+        "lastQuestionCorrect",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "Answer": {
+      "title": "Answer",
+      "description": "Immutable contestant submission stamped with server time.",
+      "type": "object",
+      "properties": {
+        "questionIndex": {
+          "type": "integer",
+          "description": "Zero-based index of the answered question."
+        },
+        "questionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the answered question."
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the submitting contestant."
+        },
+        "selectedIndices": {
+          "type": "array",
+          "description": "Bounded array of 1 to 6 selected option indices."
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Authoritative server submission timestamp."
+        }
+      },
+      "required": ["questionIndex", "questionId", "playerId", "selectedIndices", "submittedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolating email PII."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Quiz rooms keyed by 6-character uppercase room code."
+    },
+    "/rooms/{roomId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Public question prompts and options readable by joined players and host."
+    },
+    "/rooms/{roomId}/questionKeys/{questionId}": {
+      "schema": { "$ref": "#/entities/QuestionKey" },
+      "description": "Host-only private answer keys."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/Player" },
+      "description": "Joined contestants, scores, and anti-cheat strike tracking."
+    },
+    "/rooms/{roomId}/answers/{answerId}": {
+      "schema": { "$ref": "#/entities/Answer" },
+      "description": "Immutable contestant answers keyed as {questionIndex}_{uid}."
+    }
+  }
+}

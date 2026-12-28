@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quizzer — Live Proctored Quiz Studio</title>
+    <meta name="description" content="Real-time live quiz hosting platform with room codes, configurable countdown timers, speed-based scoring, and browser anti-cheat protection." />
+    <meta name="theme-color" content="#F8FAFC" />
+    <meta property="og:title" content="Quizzer — Live Proctored Quiz Studio" />
+    <meta property="og:description" content="Real-time live quiz hosting platform with room codes, configurable countdown timers, speed-based scoring, and browser anti-cheat protection." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      onload="this.onload=null;this.rel='stylesheet'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+  </head>
+  <body class="bg-[#F8FAFC] text-[#0F172A] antialiased selection:bg-[#4F46E5]/15 selection:text-[#0F172A]">
+    <div id="root">
+      <div style="min-height:100vh;background:#F8FAFC;color:#0F172A;font-family:system-ui,-apple-system,sans-serif">
+        <header style="height:64px;border-bottom:1px solid #E2E8F0;background:#FFFFFF;display:flex;align-items:center;padding:0 20px">
+          <div style="max-width:1280px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between">
+            <span style="font-size:18px;font-weight:700;letter-spacing:-0.025em">Quizzer</span>
+            <span style="font-size:12px;font-weight:600;color:#FFFFFF;background:#4F46E5;padding:8px 16px;border-radius:8px">Sign in</span>
+          </div>
+        </header>
+        <main style="min-height:calc(100vh - 64px);display:flex;align-items:center;justify-content:center;padding:48px 20px">
+          <div style="width:100%;max-width:448px;text-align:center">
+            <h1 style="font-size:36px;font-weight:700;letter-spacing:-0.025em;margin:0 0 24px">Ready To Become Quizzer ?!</h1>
+            <div style="border:1px solid #E2E8F0;background:#FFFFFF;border-radius:16px;padding:24px;box-shadow:0 1px 2px rgba(15,23,42,0.05)">
+              <div style="height:44px;border-radius:8px;background:#4F46E5;color:#FFFFFF;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center">Sign in with Google</div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,368 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isRoomHost(roomId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid;
+    }
+
+    function isRoomPlayer(roomId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid));
+    }
+
+    function isValidUser(data) {
+      return data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 60 &&
+        (!('email' in data) || (data.email is string && data.email.size() >= 3 && data.email.size() <= 120)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return isValidRoomCode(data.code) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        isValidId(data.hostId) &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+        data.defaultTimerSec is int && data.defaultTimerSec >= 5 && data.defaultTimerSec <= 120 &&
+        (!('displayMode' in data) || data.displayMode in ['both', 'projector']) &&
+        data.status in ['lobby', 'question_active', 'question_reveal', 'finished'] &&
+        data.questionCount is int && data.questionCount >= 0 && data.questionCount <= 100 &&
+        data.currentQuestionIndex is int && data.currentQuestionIndex >= -1 && data.currentQuestionIndex <= 99 &&
+        data.currentQuestionId is string && data.currentQuestionId.size() <= 128 &&
+        data.currentQuestionTimerSec is int && data.currentQuestionTimerSec >= 5 && data.currentQuestionTimerSec <= 120 &&
+        (!('questionStartedAt' in data) || data.questionStartedAt is timestamp) &&
+        data.revealedCorrectIndices is list && data.revealedCorrectIndices.size() <= 6 &&
+        (data.revealedCorrectIndices.size() == 0 || data.revealedCorrectIndices[0] is int) &&
+        data.revealedQuestionId is string && data.revealedQuestionId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuestion(data) {
+      return data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 99 &&
+        data.type in ['true_false', 'mcq', 'multiple'] &&
+        data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 500 &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 6 &&
+        data.options[0] is string && data.options[0].size() >= 1 && data.options[0].size() <= 200 &&
+        data.timeLimitSec is int && data.timeLimitSec >= 5 && data.timeLimitSec <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuestionKey(data) {
+      return data.correctIndices is list &&
+        data.correctIndices.size() >= 1 &&
+        data.correctIndices.size() <= 6 &&
+        data.correctIndices[0] is int &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlayer(data) {
+      return isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.score is int && data.score >= 0 && data.score <= 1000000 &&
+        data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100 &&
+        data.totalResponseMs is int && data.totalResponseMs >= 0 && data.totalResponseMs <= 12000000 &&
+        data.answeredCount is int && data.answeredCount >= 0 && data.answeredCount <= 100 &&
+        data.status in ['active', 'warned', 'forfeited'] &&
+        data.violations is int && data.violations >= 0 && data.violations <= 2 &&
+        data.lastViolationReason is string && data.lastViolationReason.size() <= 120 &&
+        (!('lastViolationAt' in data) || data.lastViolationAt is timestamp) &&
+        data.lastQuestionPoints is int && data.lastQuestionPoints >= 0 && data.lastQuestionPoints <= 1000 &&
+        data.lastQuestionCorrect is bool &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAnswer(data) {
+      return data.questionIndex is int && data.questionIndex >= 0 && data.questionIndex <= 99 &&
+        isValidId(data.questionId) &&
+        isValidId(data.playerId) &&
+        data.selectedIndices is list &&
+        data.selectedIndices.size() >= 1 &&
+        data.selectedIndices.size() <= 6 &&
+        data.selectedIndices[0] is int &&
+        data.submittedAt is timestamp;
+    }
+
+    // Private user profiles (PII isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUser(incoming()) &&
+        incoming().keys().hasAll(['displayName', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['displayName', 'email', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUser(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Quiz rooms keyed by 6-character uppercase room code
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidRoomCode(roomId);
+      allow list: if isSignedIn() && existing().hostId == request.auth.uid;
+      allow create: if isSignedIn() &&
+        isValidRoomCode(roomId) &&
+        isValidRoom(incoming()) &&
+        incoming().keys().hasAll([
+          'code', 'title', 'hostId', 'hostName', 'defaultTimerSec',
+          'status', 'questionCount', 'currentQuestionIndex', 'currentQuestionId',
+          'currentQuestionTimerSec', 'revealedCorrectIndices', 'revealedQuestionId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'code', 'title', 'hostId', 'hostName', 'defaultTimerSec', 'displayMode',
+          'status', 'questionCount', 'currentQuestionIndex', 'currentQuestionId',
+          'currentQuestionTimerSec', 'questionStartedAt', 'revealedCorrectIndices',
+          'revealedQuestionId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().code == roomId &&
+        incoming().hostId == request.auth.uid &&
+        incoming().status == 'lobby' &&
+        incoming().questionCount == 0 &&
+        incoming().currentQuestionIndex == -1 &&
+        incoming().currentQuestionId == '' &&
+        incoming().revealedCorrectIndices.size() == 0 &&
+        incoming().revealedQuestionId == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidRoomCode(roomId) &&
+        isValidRoom(incoming()) &&
+        existing().hostId == request.auth.uid &&
+        existing().status != 'finished' &&
+        incoming().hostId == existing().hostId &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Update room settings in lobby
+          (existing().status == 'lobby' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'defaultTimerSec', 'currentQuestionTimerSec', 'displayMode', 'updatedAt'])) ||
+          // Action: Sync question count in lobby
+          (existing().status == 'lobby' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['questionCount', 'updatedAt'])) ||
+          // Action: Launch question
+          (incoming().status == 'question_active' &&
+            incoming().questionStartedAt == request.time &&
+            incoming().revealedCorrectIndices.size() == 0 &&
+            incoming().revealedQuestionId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentQuestionIndex', 'currentQuestionId',
+              'currentQuestionTimerSec', 'questionStartedAt',
+              'revealedCorrectIndices', 'revealedQuestionId', 'updatedAt'
+            ])) ||
+          // Action: Reveal answer and leaderboard
+          (existing().status == 'question_active' &&
+            incoming().status == 'question_reveal' &&
+            incoming().revealedQuestionId == existing().currentQuestionId &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'revealedCorrectIndices', 'revealedQuestionId', 'updatedAt'
+            ])) ||
+          // Action: Finish quiz
+          (incoming().status == 'finished' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidRoomCode(roomId) && existing().hostId == request.auth.uid;
+
+      // Public questions (no answer keys)
+      match /questions/{questionId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomId) && isValidId(questionId) &&
+          (isRoomHost(roomId) || isRoomPlayer(roomId));
+        allow list: if isSignedIn() && (isRoomHost(roomId) || isRoomPlayer(roomId));
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(questionId) &&
+          isValidQuestion(incoming()) &&
+          isRoomHost(roomId) &&
+          incoming().keys().hasAll(['orderIndex', 'type', 'prompt', 'options', 'timeLimitSec', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['orderIndex', 'type', 'prompt', 'options', 'timeLimitSec', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(questionId) &&
+          isValidQuestion(incoming()) &&
+          isRoomHost(roomId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'type', 'prompt', 'options', 'timeLimitSec', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidRoomCode(roomId) && isValidId(questionId) && isRoomHost(roomId);
+      }
+
+      // Host-only private answer keys
+      match /questionKeys/{questionId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomId) && isValidId(questionId) && isRoomHost(roomId);
+        allow list: if isSignedIn() && isRoomHost(roomId);
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(questionId) &&
+          isValidQuestionKey(incoming()) &&
+          isRoomHost(roomId) &&
+          incoming().keys().hasAll(['correctIndices', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['correctIndices', 'createdAt', 'updatedAt']) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(questionId) &&
+          isValidQuestionKey(incoming()) &&
+          isRoomHost(roomId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['correctIndices', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidRoomCode(roomId) && isValidId(questionId) && isRoomHost(roomId);
+      }
+
+      // Contestants inside room (no email PII)
+      match /players/{playerId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomId) && isValidId(playerId) &&
+          (playerId == request.auth.uid || isRoomHost(roomId) || isRoomPlayer(roomId));
+        allow list: if isSignedIn() && (isRoomHost(roomId) || isRoomPlayer(roomId));
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(playerId) &&
+          playerId == request.auth.uid &&
+          isValidPlayer(incoming()) &&
+          incoming().keys().hasAll([
+            'uid', 'displayName', 'score', 'correctCount', 'totalResponseMs',
+            'answeredCount', 'status', 'violations', 'lastViolationReason',
+            'lastQuestionPoints', 'lastQuestionCorrect', 'joinedAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'uid', 'displayName', 'score', 'correctCount', 'totalResponseMs',
+            'answeredCount', 'status', 'violations', 'lastViolationReason',
+            'lastViolationAt', 'lastQuestionPoints', 'lastQuestionCorrect',
+            'joinedAt', 'updatedAt'
+          ]) &&
+          incoming().uid == request.auth.uid &&
+          incoming().score == 0 &&
+          incoming().correctCount == 0 &&
+          incoming().totalResponseMs == 0 &&
+          incoming().answeredCount == 0 &&
+          incoming().status == 'active' &&
+          incoming().violations == 0 &&
+          incoming().lastViolationReason == '' &&
+          incoming().lastQuestionPoints == 0 &&
+          incoming().lastQuestionCorrect == false &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'finished';
+        allow update: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(playerId) &&
+          isValidPlayer(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          (
+            // Tier 1: Host updates authoritative scores during reveal
+            (isRoomHost(roomId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'score', 'correctCount', 'totalResponseMs', 'answeredCount',
+                'lastQuestionPoints', 'lastQuestionCorrect', 'updatedAt'
+              ])) ||
+            // Tier 1: Host manually forfeits a contestant
+            (isRoomHost(roomId) &&
+              incoming().status == 'forfeited' &&
+              incoming().violations == 2 &&
+              incoming().lastViolationAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'violations', 'lastViolationReason', 'lastViolationAt', 'updatedAt'
+              ])) ||
+            // Tier 2: Player updates own displayName in lobby before being forfeited
+            (request.auth.uid == playerId &&
+              existing().status != 'forfeited' &&
+              get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'lobby' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+            // Tier 2: Player records Strike 1 (active -> warned)
+            (request.auth.uid == playerId &&
+              existing().status == 'active' &&
+              existing().violations == 0 &&
+              incoming().status == 'warned' &&
+              incoming().violations == 1 &&
+              incoming().lastViolationAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'violations', 'lastViolationReason', 'lastViolationAt', 'updatedAt'
+              ])) ||
+            // Tier 2: Player records Strike 2 (warned -> forfeited)
+            (request.auth.uid == playerId &&
+              existing().status == 'warned' &&
+              existing().violations == 1 &&
+              incoming().status == 'forfeited' &&
+              incoming().violations == 2 &&
+              incoming().lastViolationAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'violations', 'lastViolationReason', 'lastViolationAt', 'updatedAt'
+              ]))
+          );
+        allow delete: if isSignedIn() && isValidRoomCode(roomId) && isValidId(playerId) && isRoomHost(roomId);
+      }
+
+      // Immutable answer submissions keyed as {questionIndex}_{uid}
+      match /answers/{answerId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomId) && isValidId(answerId) &&
+          (isRoomHost(roomId) || existing().playerId == request.auth.uid);
+        allow list: if isSignedIn() && (isRoomHost(roomId) || existing().playerId == request.auth.uid);
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(answerId) &&
+          isValidAnswer(incoming()) &&
+          incoming().keys().hasAll(['questionIndex', 'questionId', 'playerId', 'selectedIndices', 'submittedAt']) &&
+          incoming().keys().hasOnly(['questionIndex', 'questionId', 'playerId', 'selectedIndices', 'submittedAt']) &&
+          incoming().playerId == request.auth.uid &&
+          answerId == string(incoming().questionIndex) + '_' + request.auth.uid &&
+          incoming().submittedAt == request.time &&
+          exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'question_active' &&
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.currentQuestionIndex == incoming().questionIndex &&
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.currentQuestionId == incoming().questionId &&
+          exists(/databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/rooms/$(roomId)/players/$(request.auth.uid)).data.status != 'forfeited';
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidRoomCode(roomId) && isValidId(answerId) && isRoomHost(roomId);
+      }
+    }
+  }
+}
